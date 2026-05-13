@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>IoT Dashboard</title>
+    <title>Ovikameran toiminta</title>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -65,9 +65,9 @@ const personChart = new Chart(
     {
         type: 'pie',
         data: {
-            labels: ["Milja", "Aliisa", "Tuntematon", "Ei havaintoa"],
+            labels: [],
             datasets: [{
-                data: [0, 0, 0, 0]
+                data: []
             }]
         }
     }
@@ -92,7 +92,7 @@ const dayChart = new Chart(
 // ==========================
 
 function normalizeName(name) {
-    if (!name) return "Ei havaintoa";
+    if (!name || name == "None") return "Ei havaintoa";
     return name;
 }
 
@@ -102,13 +102,7 @@ function normalizeName(name) {
 
 function updateUI() {
 
-    let counts = {
-        "Milja": 0,
-        "Aliisa": 0,
-        "Tuntematon": 0,
-        "Ei havaintoa": 0
-    };
-
+    let counts = {};
     let dayCounts = {};
 
     events.forEach(e => {
@@ -116,17 +110,24 @@ function updateUI() {
         let name = normalizeName(e.name);
         counts[name] = (counts[name] || 0) + 1;
 
-        let day = e.time.split(" ")[0];
+        let day = e.time.split("T")[0];
         dayCounts[day] = (dayCounts[day] || 0) + 1;
     });
 
     // ===== PIE =====
-    personChart.data.datasets[0].data = [
-        counts["Milja"],
-        counts["Aliisa"],
-        counts["Tuntematon"],
-        counts["Ei havaintoa"]
-    ];
+
+    // chart update (esim)
+    let labels = Object.keys(counts);
+    let data = Object.values(counts);
+
+    let colors = labels.map((_, i) => {
+        let hue = (i * 60) % 360;
+        return `hsl(${hue}, 70%, 60%)`;
+    });
+
+    personChart.data.labels = labels;
+    personChart.data.datasets[0].data = data;
+    personChart.data.datasets[0].backgroundColor = colors;
     personChart.update();
 
     // ===== BAR =====
@@ -153,7 +154,6 @@ function updateUI() {
         tbody.innerHTML += row;
     });
 }
-
 // ==========================
 // ALKUDATA
 // ==========================

@@ -10,7 +10,7 @@ latest_event = None
 
 
 # ======================================================
-# TIETOKANTA (LUODAAN KÄYNNISTYKSESSÄ)
+# TIETOKANTA (luodaan käynnistyksen yhteydessä)
 # ======================================================
 def init_db():
     conn = sqlite3.connect("events.db3")
@@ -34,23 +34,25 @@ def init_db():
 
 init_db()
 
-
+# ======================================================
+# ROUTET
+# ======================================================
 @app.route("/")
 def index():
     return render_template("index.html")
 
-# ======================================================
-# API: HAE KAIKKI EVENTIT
-# ======================================================
+
+########## API: HAE KAIKKI EVENTIT ##########
+# ===========================================
 @app.route("/api/events")
 def get_events():
     conn = sqlite3.connect("events.db3")
     cur = conn.cursor()
 
     cur.execute("""
-    SELECT start_time, person_name, confidence
+    SELECT id, start_time, person_name, confidence
     FROM events
-    ORDER BY start_time ASC
+    ORDER BY id ASC
     """)
 
     rows = cur.fetchall()
@@ -59,35 +61,41 @@ def get_events():
     data = []
     for r in rows:
         data.append({
-            "time": r[0],
-            "name": r[1] if r[1] else "Ei havaintoa",
-            "confidence": r[2]
+            "id": r[0],
+            "time": r[1],
+            "name": r[2] if r[2] else "Ei havaintoa",
+            "confidence": r[3]
         })
 
     return jsonify(data)
 
 
-# ======================================================
-# POST: VASTAANOTA DATA
-# ======================================================
+########## POST: VASTAANOTA DATA ##########
+# =========================================
 @app.route("/add", methods=["POST"])
 def add_event():
     global latest_event
 
     data = request.json
 
-    # ==== PARSITAAN DATA ====
+    # parsitaan data
     start_time = data.get("timestamp")
     faces_detected = int(data.get("facesDetected", False))
     person_recognized = int(data.get("personRecognized", False))
     person_name = data.get("personName")
     confidence = data.get("bestConfidence")
 
-    # Debug
+    # logiikka nimeämistä varten
+    if not faces_detected:
+        person_name = "Ei havaintoa"
+    elif not person_recognized:
+        person_name = "Tuntematon"
+
+    # debug
     print("✅ Received:", data)
 
-    # ==== TALLENNUS ====
-    conn = sqlite3.connect("events.db3")
+    # tallennus
+    conn = sqlite3.connect("events.db3", timeout=10)
     cur = conn.cursor()
 
     cur.execute("""
@@ -105,13 +113,16 @@ def add_event():
         "device-1"
     ))
 
+    event_id = cur.lastrowid
+
     conn.commit()
     conn.close()
 
-    # ==== SSE EVENTTI ====
+    # SSE-eventti, lähetetään vain yksi uusi event
     latest_event = {
+        "id": event_id,
         "time": start_time,
-        "name": person_name if person_name else "Ei havaintoa",
+        "name": person_name,
         "confidence": confidence
     }
 
@@ -120,21 +131,22 @@ def add_event():
 
     return jsonify({"status": "ok"}), 200
 
-# ======================================================
-# SIVUN AUTOMAATTINEN PÄIVITTÄMINEN (SSE)
-# ======================================================
+
+########## SIVUN AUTOMAATTINEN PÄIVITTÄMINEN (SSE) ##########
+# ===========================================================
 @app.route("/stream")
 def stream():
     def event_stream():
+        global latest_event
+
         while True:
             with condition:
-                condition.wait(timeout=15)
-
-                if latest_event is None:
-                    yield ": keep-alive\n\n"
-                    continue
+                condition.wait()
 
                 data = latest_event
+
+            #if data is None:
+            #    continue
 
             yield f"data: {json.dumps(data)}\n\n"
 
@@ -150,4 +162,4 @@ def stream():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
